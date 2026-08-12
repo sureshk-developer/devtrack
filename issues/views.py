@@ -21,6 +21,12 @@ def write_json(file_path, data):
         json.dump(data, file, indent=4)
 
 
+def append_json(file_path, record):
+    records = read_json(file_path)
+    records.append(record)
+    write_json(file_path, records)
+
+
 def parse_request_body(request):
     try:
         return json.loads(request.body)
@@ -110,25 +116,30 @@ def build_issue(data):
 @csrf_exempt
 def issues(request):
     if request.method == "POST":
+        data = {}
         try:
             data = parse_request_body(request)
             issue = build_issue(data)
             issue.validate()
 
-            issues_data = read_json(ISSUES_FILE)
-            issues_data.append(issue.to_dict())
-            write_json(ISSUES_FILE, issues_data)
+            append_json(ISSUES_FILE, issue.to_dict())
 
             response_data = issue.to_dict()
             response_data["message"] = issue.describe()
             return JsonResponse(response_data, status=201)
         except ValueError as error:
-            return JsonResponse({"error": str(error)}, status=400)
+            error_response = {"error": str(error)}
+            failed_record = dict(data)
+            failed_record["error"] = str(error)
+            append_json(ISSUES_FILE, failed_record)
+            return JsonResponse(error_response, status=400)
         except KeyError as error:
-            return JsonResponse(
-                {"error": f"Missing field: {error.args[0]}"},
-                status=400,
-            )
+            error_message = f"Missing field: {error.args[0]}"
+            error_response = {"error": error_message}
+            failed_record = dict(data)
+            failed_record["error"] = error_message
+            append_json(ISSUES_FILE, failed_record)
+            return JsonResponse(error_response, status=400)
 
     if request.method == "GET":
         issues_data = read_json(ISSUES_FILE)
@@ -142,14 +153,16 @@ def issues(request):
                 return JsonResponse({"error": "Invalid issue ID"}, status=400)
 
             for issue in issues_data:
-                if issue["id"] == issue_id:
+                if issue.get("id") == issue_id:
                     return JsonResponse(issue, status=200)
 
             return JsonResponse({"error": "Issue not found"}, status=404)
 
         if status is not None:
             filtered_issues = [
-                issue for issue in issues_data if issue["status"] == status
+                issue
+                for issue in issues_data
+                if issue.get("status") == status
             ]
             return JsonResponse(filtered_issues, safe=False, status=200)
 

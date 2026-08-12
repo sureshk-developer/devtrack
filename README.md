@@ -100,6 +100,20 @@ Validation failure response:
 }
 ```
 
+Failed create requests are also saved in `issues.json` with the submitted fields plus an `error` key. Example stored record:
+
+```json
+{
+  "id": 2,
+  "title": "",
+  "description": "Missing title",
+  "status": "open",
+  "priority": "high",
+  "reporter_id": 1,
+  "error": "Title cannot be empty"
+}
+```
+
 Not found response:
 
 ```json
